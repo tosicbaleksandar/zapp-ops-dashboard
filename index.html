@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="sr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zapp Ops Dashboard — Banja Luka</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --zapp: #2563eb;
+      --inhouse: #f59e0b;
+      --pickup: #10b981;
+      --pos: #16a34a;
+      --neg: #dc2626;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #263244;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --zapp: #3b82f6;
+      --inhouse: #f59e0b;
+      --pickup: #10b981;
+      --pos: #4ade80;
+      --neg: #f87171;
+      --shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .hidden { display: none !important; }
+
+    /* LOGIN */
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 380px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px 24px;
+      box-shadow: var(--shadow);
+    }
+    .login-card h1 {
+      margin: 0 0 6px;
+      font-size: 20px;
+    }
+    .login-card p {
+      margin: 0 0 20px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 5px;
+      color: var(--text-muted);
+    }
+    .field input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 14px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--surface-alt); }
+    .btn-primary {
+      width: 100%;
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      padding: 11px;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .error-box {
+      margin-top: 12px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--neg);
+      background: rgba(220, 38, 38, 0.1);
+      border: 1px solid rgba(220, 38, 38, 0.25);
+    }
+
+    /* LAYOUT */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .date-input {
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .page-head h2 { margin: 0; font-size: 20px; }
+    .subtitle { font-size: 13px; color: var(--text-muted); }
+
+    /* KPI GRID */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .kpi-val {
+      font-size: 30px;
+      font-weight: 700;
+      margin: 6px 0 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .delta-pos { color: var(--pos); font-weight: 600; }
+    .delta-neg { color: var(--neg); font-weight: 600; }
+
+    /* CONTENT GRID */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 16px;
+    }
+    @media (max-width: 820px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+    .card h3 {
+      margin: 0 0 12px;
+      font-size: 15px;
+    }
+    .chart-wrap {
+      position: relative;
+      height: 260px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .stat-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .stat-row strong {
+      font-variant-numeric: tabular-nums;
+    }
+    .note-box {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px dashed var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .status-bar {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- LOGIN VIEW -->
+  <div id="loginView" class="login-wrap">
+    <div class="login-card">
+      <h1>Zapp Ops Dashboard</h1>
+      <p>Banja Luka — dnevno izveštavanje za tim</p>
+      <form id="loginForm">
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" type="email" required placeholder="ime@zapp.ba" />
+        </div>
+        <div class="field">
+          <label for="password">Lozinka</label>
+          <input id="password" type="password" required placeholder="••••••••" />
+        </div>
+        <button type="submit" class="btn btn-primary" id="loginBtn">Prijavi se</button>
+        <div id="loginError" class="error-box hidden"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- APP VIEW -->
+  <div id="appView" class="hidden">
+    <header class="topbar">
+      <div class="brand">
+        <span>Zapp Ops</span>
+        <span class="badge">Banja Luka</span>
+      </div>
+      <div class="controls">
+        <label class="subtitle" for="reportDate">Datum:</label>
+        <input id="reportDate" type="date" class="date-input" />
+        <button id="refreshBtn" class="btn">Osveži</button>
+        <button id="themeBtn" class="btn" title="Promeni temu">Tema</button>
+        <button id="logoutBtn" class="btn">Odjava</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="page-head">
+        <div>
+          <h2>Dnevni izveštaj</h2>
+          <div class="subtitle" id="reportSubtitle">Učitavanje...</div>
+        </div>
+        <div class="subtitle" id="userBadge"></div>
+      </div>
+
+      <div id="statusBar" class="status-bar hidden"></div>
+
+      <!-- KPI CARDS -->
+      <section class="kpi-grid">
+        <div class="card">
+          <div class="kpi-label">Ukupno realizovano</div>
+          <div class="kpi-val" id="kpiTotal">—</div>
+          <div class="kpi-meta" id="kpiDelta">Poređenje sa istim danom prošle sedmice</div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-label"><span class="dot" style="background: var(--zapp)"></span>Zapp dostava</div>
+          <div class="kpi-val" id="kpiZapp">—</div>
+          <div class="kpi-meta" id="kpiZappMeta">home_delivery, naši kuriri</div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-label"><span class="dot" style="background: var(--inhouse)"></span>In-house dostava</div>
+          <div class="kpi-val" id="kpiInhouse">—</div>
+          <div class="kpi-meta" id="kpiInhouseMeta">home_delivery, restoranski kuriri</div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-label"><span class="dot" style="background: var(--pickup)"></span>Store pick-up</div>
+          <div class="kpi-val" id="kpiPickup">—</div>
+          <div class="kpi-meta" id="kpiPickupMeta">order_type = store_pickup</div>
+        </div>
+      </section>
+
+      <!-- CHART + DETAILS -->
+      <section class="main-grid">
+        <div class="card">
+          <h3>Struktura narudžbi</h3>
+          <div class="chart-wrap">
+            <canvas id="donutChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Indikatori i napomene</h3>
+          <div class="stat-list">
+            <div class="stat-row">
+              <span>Zakazane (scheduled)</span>
+              <strong id="statScheduled">—</strong>
+            </div>
+            <div class="stat-row">
+              <span>In-house bez agent_id / completed_at</span>
+              <strong id="statForceInhouse">—</strong>
+            </div>
+            <div class="stat-row">
+              <span>Isti dan prošle sedmice (ukupno)</span>
+              <strong id="statPrevTotal">—</strong>
+            </div>
+            <div class="stat-row">
+              <span>Promena Zapp dostave (WoW)</span>
+              <strong id="statZappDelta">—</strong>
+            </div>
+          </div>
+
+          <div class="note-box">
+            <strong>Otkazivanja (#CANCEL / restoran):</strong> tabela <code>zapp_orders</code> trenutno sadrži samo <code>completed</code> narudžbe. Kad povežemo poseban repo/tabelu za otkazane, ovde dodajemo broj neprihvaćenih (bez troška) i <code>#CANCEL</code> intervencije podrške.
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // === CONFIG (zameni svojim podacima) ===
+    const SUPABASE_URL = 'https://YOUR_PROJECT_REF.supabase.co';
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+    const CITY_ID = 'banja_luka';
+    const TIMEZONE = 'Europe/Sarajevo';
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let donutInstance = null;
+
+    // === THEME ===
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('zapp_theme', theme);
+      document.getElementById('themeBtn').textContent = theme === 'dark' ? '☀️ Light' : '🌙 Dark';
+      if (donutInstance) {
+        donutInstance.options.plugins.legend.labels.color =
+          theme === 'dark' ? '#e2e8f0' : '#0f172a';
+        donutInstance.update();
+      }
+    }
+
+    const savedTheme = localStorage.getItem('zapp_theme') ||
+      (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    applyTheme(savedTheme);
+
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+    });
+
+    // === DATE HELPERS (Europe/Sarajevo) ===
+    function formatDateInTZ(date, tz) {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit'
+      }).format(date);
+    }
+
+    function getYesterdayStr() {
+      const now = new Date();
+      now.setDate(now.getDate() - 1);
+      return formatDateInTZ(now, TIMEZONE);
+    }
+
+    function shiftDateStr(dateStr, days) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d + days));
+      return dt.toISOString().slice(0, 10);
+    }
+
+    function formatDisplayDate(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+      return new Intl.DateTimeFormat('sr-Latn-BA', {
+        weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC'
+      }).format(dt);
+    }
+
+    function calcDeltaHtml(curr, prev, suffix = '') {
+      if (!prev) return `Nema baze za poređenje`;
+      const diff = curr - prev;
+      const pct = ((diff / prev) * 100).toFixed(1);
+      const cls = diff >= 0 ? 'delta-pos' : 'delta-neg';
+      const sign = diff > 0 ? '+' : '';
+      return `<span class="${cls}">${sign}${pct}% (${sign}${diff})</span>${suffix}`;
+    }
+
+    // === DATA FETCH ===
+    async function fetchOrdersForDay(dateStr) {
+      // Čista granica za izabrani dan (CET/CEST: koristimo +01:00 zimi, bezbedno za Banja Luku)
+      const startIso = `${dateStr}T00:00:00+01:00`;
+      const endIso = `${shiftDateStr(dateStr, 1)}T00:00:00+01:00`;
+
+      const { data, error } = await sb
+        .from('zapp_orders')
+        .select('order_id, order_type, delivery_type, order_status, is_inhouse, agent_id, completed_at')
+        .eq('city_id', CITY_ID)
+        .eq('order_status', 'completed')
+        .gte('created_at', startIso)
+        .lt('created_at', endIso);
+
+      if (error) throw error;
+      return data || [];
+    }
+
+    function summarize(rows) {
+      let zapp = 0, inhouse = 0, pickup = 0, scheduled = 0, forceInhouse = 0;
+      for (const r of rows) {
+        if (r.delivery_type === 'scheduled') scheduled++;
+        if (r.order_type === 'store_pickup') {
+          pickup++;
+        } else if (r.is_inhouse === true) {
+          inhouse++;
+          if (!r.agent_id && !r.completed_at) forceInhouse++;
+        } else {
+          zapp++;
+        }
+      }
+      return {
+        total: zapp + inhouse + pickup,
+        zapp, inhouse, pickup, scheduled, forceInhouse
+      };
+    }
+
+    function renderDonut(stats) {
+      const ctx = document.getElementById('donutChart').getContext('2d');
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const values = [stats.zapp, stats.inhouse, stats.pickup];
+      const labels = [
+        `Zapp (${stats.zapp})`,
+        `In-house (${stats.inhouse})`,
+        `Store pick-up (${stats.pickup})`
+      ];
+
+      if (donutInstance) donutInstance.destroy();
+      donutInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            backgroundColor: ['#3b82f6', '#f59e0b', '#10b981'],
+            borderWidth: 2,
+            borderColor: isDark ? '#111827' : '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '62%',
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: {
+                color: isDark ? '#e2e8f0' : '#0f172a',
+                padding: 14,
+                font: { size: 13 }
+              }
+            },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const val = ctx.raw || 0;
+                  const pct = stats.total ? ((val / stats.total) * 100).toFixed(1) : '0.0';
+                  return ` ${val} narudžbi (${pct}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    async function loadReport() {
+      const dateStr = document.getElementById('reportDate').value || getYesterdayStr();
+      const prevDateStr = shiftDateStr(dateStr, -7);
+      const statusBar = document.getElementById('statusBar');
+
+      document.getElementById('reportSubtitle').textContent =
+        `${formatDisplayDate(dateStr)} · poređenje sa ${formatDisplayDate(prevDateStr)}`;
+      statusBar.textContent = 'Učitavanje podataka iz Supabase-a...';
+      statusBar.classList.remove('hidden');
+
+      try {
+        const [currRows, prevRows] = await Promise.all([
+          fetchOrdersForDay(dateStr),
+          fetchOrdersForDay(prevDateStr)
+        ]);
+
+        const curr = summarize(currRows);
+        const prev = summarize(prevRows);
+
+        const share = (n) => curr.total ? `${((n / curr.total) * 100).toFixed(1)}% ukupnog` : '—';
+
+        document.getElementById('kpiTotal').textContent = curr.total;
+        document.getElementById('kpiDelta').innerHTML = calcDeltaHtml(curr.total, prev.total, ' vs. prošla sedmica');
+
+        document.getElementById('kpiZapp').textContent = curr.zapp;
+        document.getElementById('kpiZappMeta').textContent = share(curr.zapp);
+
+        document.getElementById('kpiInhouse').textContent = curr.inhouse;
+        document.getElementById('kpiInhouseMeta').textContent = share(curr.inhouse);
+
+        document.getElementById('kpiPickup').textContent = curr.pickup;
+        document.getElementById('kpiPickupMeta').textContent = share(curr.pickup);
+
+        document.getElementById('statScheduled').textContent = curr.scheduled;
+        document.getElementById('statForceInhouse').textContent = `${curr.forceInhouse} / ${curr.inhouse}`;
+        document.getElementById('statPrevTotal').textContent = prev.total;
+        document.getElementById('statZappDelta').innerHTML = calcDeltaHtml(curr.zapp, prev.zapp);
+
+        renderDonut(curr);
+        statusBar.classList.add('hidden');
+      } catch (err) {
+        statusBar.textContent = `Greška pri učitavanju: ${err.message}`;
+      }
+    }
+
+    // === AUTH FLOW ===
+    function showApp(user) {
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+      document.getElementById('userBadge').textContent = user.email || '';
+      const dateInput = document.getElementById('reportDate');
+      if (!dateInput.value) dateInput.value = getYesterdayStr();
+      loadReport();
+    }
+
+    function showLogin() {
+      document.getElementById('appView').classList.add('hidden');
+      document.getElementById('loginView').classList.remove('hidden');
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('loginError');
+      errBox.classList.add('hidden');
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        errBox.textContent = error.message;
+        errBox.classList.remove('hidden');
+        return;
+      }
+      showApp(data.user);
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      await sb.auth.signOut();
+      showLogin();
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', loadReport);
+    document.getElementById('reportDate').addEventListener('change', loadReport);
+
+    // INIT
+    (async () => {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session?.user) showApp(session.user);
+      else showLogin();
+    })();
+  </script>
+</body>
+</html>
