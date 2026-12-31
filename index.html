@@ -474,12 +474,10 @@
       const endIso = `${shiftDateStr(dateStr, 1)}T00:00:00+01:00`;
 
       const { data, error } = await sb
-        .from('zapp_orders')
-        .select('order_id, order_type, delivery_type, order_status, is_inhouse, agent_id, completed_at')
-        .eq('city_id', CITY_ID)
-        .eq('order_status', 'completed')
-        .gte('created_at', startIso)
-        .lt('created_at', endIso);
+      const { data, error } = await supabase.rpc('get_daily_orders_report', {
+      p_date: selectedDate, // npr. '2026-12-30'
+      p_city_id: '32'
+      });
 
       if (error) throw error;
       return data || [];
